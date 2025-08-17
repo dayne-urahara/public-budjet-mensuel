@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+  <title>Budget Salaire — Dayne (PWA)</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Budget Salaire">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="manifest" href="manifest.json">
+  <style>
+    :root{--bg:#f6f7fb;--card:#ffffff;--ink:#111827;--muted:#6b7280;--line:#e5e7eb;--accent:#111827;--danger:#b91c1c;--green:#065f46;--amber:#b45309}
+    html,body{height:100%}
+    body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif}
+    .container{max-width:1100px;margin:0 auto;padding:16px}
+    header{position:sticky;top:0;background:#fff8;border-bottom:1px solid var(--line);backdrop-filter:blur(6px);z-index:2;padding-top:calc(env(safe-area-inset-top,0) + 6px)}
+    h1{margin:12px 0 4px 0}
+    .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+    .btn{display:inline-flex;gap:8px;align-items:center;border:1px solid var(--line);background:#fff;color:var(--ink);
+         padding:8px 12px;border-radius:12px;cursor:pointer}
+    .btn:hover{background:#f3f4f6}
+    .btn.primary{background:var(--accent);color:#fff;border-color:#000}
+    .btn.danger{background:#fee2e2;color:#7f1d1d;border-color:#fecaca}
+    .btn.small{padding:6px 10px;border-radius:10px;font-size:12px}
+    .chip{display:inline-flex;gap:6px;align-items:center;background:#eef2ff;color:#1e3a8a;border:1px solid #c7d2fe;
+          padding:4px 8px;border-radius:999px;font-size:12px}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+    .grid{display:grid;gap:12px}
+    .g-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .g-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+    @media (max-width:900px){.g-3{grid-template-columns:1fr}.row{gap:8px}}
+    table{border-collapse:collapse;width:100%}
+    th,td{padding:8px;border-top:1px solid var(--line);vertical-align:top}
+    th{color:var(--muted);text-align:left}
+    tfoot td{font-weight:600;background:#f9fafb}
+    input[type="text"],input[type="number"],input[type="date"],input[type="month"],select,textarea{
+      width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:8px;
+      font:inherit;background:#fff;color:inherit
+    }
+    .muted{color:var(--muted);font-size:12px}
+    .stat{background:#f3f4f6;border:1px solid var(--line);border-radius:12px;padding:12px}
+    .stat .label{color:var(--muted);font-size:12px}
+    .stat .value{font-weight:700;font-size:20px}
+    .ok{color:var(--green);font-weight:600}
+    .bad{color:var(--danger);font-weight:600}
+    .warn{color:var(--amber);font-weight:600}
+    .right{text-align:right}
+    .banner{border:1px solid #fde68a;background:#fffbeb;padding:10px;border-radius:12px;color:#92400e;margin:8px 0;display:none}
+    .hidden{display:none}
+    canvas{width:100%;height:320px;max-height:40vh}
+    /* Lock screen */
+    #lock{position:fixed;inset:0;background:#0b0f1a;display:flex;align-items:center;justify-content:center;z-index:50}
+    #lockCard{width:min(420px,92vw);background:#060913;border:1px solid #182033;border-radius:20px;padding:20px;color:#cbd5e1}
+    #lockCard h2{margin:0 0 8px 0;color:#e2e8f0}
+    #lockCard input{background:#0b1220;border-color:#1f2937;color:#e5e7eb}
+    #lockBtns .btn{background:#111827;color:#fff;border-color:#374151}
+    .bar{height:10px;background:#e5e7eb;border-radius:8px;overflow:hidden}
+    .fill{height:100%;background:#111827}
+  </style>
+</head>
+<body>
+  <!-- LOCK SCREEN -->
+  <div id="lock" class="hidden">
+    <div id="lockCard">
+      <h2>Verrouillage</h2>
+      <div class="muted" id="lockInfo">Définis un code PIN (4–8 chiffres). Option Face ID disponible après déploiement HTTPS.</div>
+      <div class="grid g-2" style="margin-top:10px">
+        <div>
+          <label class="muted">Code PIN</label>
+          <input type="password" id="pin" inputmode="numeric" pattern="[0-9]*" placeholder="••••"/>
+        </div>
+        <div>
+          <label class="muted">Confirmer</label>
+          <input type="password" id="pin2" inputmode="numeric" pattern="[0-9]*" placeholder="••••"/>
+        </div>
+      </div>
+      <div class="row" id="lockBtns" style="margin-top:10px">
+        <button class="btn primary" id="btnSetPin">Définir / Déverrouiller</button>
+        <button class="btn" id="btnFace">Activer Face ID (Passkey)</button>
+        <button class="btn danger" id="btnClearLock">Supprimer verrous</button>
+      </div>
+      <div class="muted" style="margin-top:8px">⚠️ Face ID réel = WebAuthn + domaine HTTPS (GitHub Pages OK).</div>
+    </div>
+  </div>
+
+  <header>
+    <div class="container row" style="justify-content:space-between">
+      <div>
+        <h1>Budget Salaire — Dayne</h1>
+        <div class="muted">PWA iOS • Hors-ligne • Cagnottes • Alertes • Verrouillage • Graphiques</div>
+      </div>
+      <div class="row">
+        <button class="btn" id="btnExportJSON">Export JSON</button>
+        <label class="btn" for="fileImport">Import JSON</label>
+        <input id="fileImport" type="file" accept="application/json" style="display:none"/>
+        <button class="btn" id="btnExportCSV">Export CSV</button>
+        <button class="btn danger" id="btnReset">Reset</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" style="padding-top:12px;padding-bottom:24px">
+    <div id="alertBanner" class="banner"></div>
+
+    <!-- Paramètres -->
+    <section class="card">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <h2 style="margin:0">Paramètres & Provisions</h2>
+        <span class="chip">DA (DZD)</span>
+      </div>
+      <div class="grid g-3" style="margin-top:12px">
+        <div>
+          <label class="muted">Salaire mensuel net</label>
+          <input type="number" id="salary" min="0"/>
+          <div class="muted" id="salaryHint"></div>
+        </div>
+        <div class="card" style="padding:12px">
+          <div class="row" style="justify-content:space-between">
+            <div>
+              <div style="font-weight:600">Inclure provisions annuelles ?</div>
+              <div class="muted">Provisions mensuelles actuelles : <span id="provisionNow">0</span></div>
+            </div>
+            <div>
+              <label class="row" style="gap:8px;align-items:center">
+                <span class="muted">OFF</span>
+                <input type="checkbox" id="toggleProvisions"/>
+                <span class="muted">ON</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Catégories & Budgets -->
+    <section class="card" style="margin-top:12px">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <h2 style="margin:0">Catégories & Budgets</h2>
+        <button class="btn primary" id="btnAddCategory">Ajouter une catégorie</button>
+      </div>
+      <div style="overflow:auto;margin-top:8px">
+        <table>
+          <thead><tr><th>Active</th><th>Nom</th><th>Type</th><th>Budget mensuel</th><th>Seuil alerte (%)</th><th>Actions</th></tr></thead>
+          <tbody id="catBody"></tbody>
+          <tfoot>
+            <tr><td colspan="4" class="right">Total budgets actifs</td><td id="sumBudgets" colspan="2">0</td></tr>
+            <tr><td colspan="4" class="right">+ Provisions mensuelles</td><td id="sumProvisions" colspan="2">0</td></tr>
+            <tr><td colspan="4" class="right">Budgets fixes + provisions</td><td id="sumFixedWithProv" colspan="2">0</td></tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+
+    <!-- Dépenses annuelles -->
+    <section class="card" style="margin-top:12px">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <h2 style="margin:0">Dépenses annuelles (pour provisions)</h2>
+        <button class="btn primary" id="btnAddAnnual">Ajouter</button>
+      </div>
+      <div id="annualList" class="grid g-2" style="margin-top:8px"></div>
+    </section>
+
+    <!-- Cagnottes -->
+    <section class="card" style="margin-top:12px">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <h2 style="margin:0">Cagnottes (objectifs)</h2>
+        <button class="btn primary" id="btnAddPot">Ajouter une cagnotte</button>
+      </div>
+      <div id="pots" class="grid g-2" style="margin-top:8px"></div>
+    </section>
+
+    <!-- Saisie -->
+    <section class="card" style="margin-top:12px">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <h2 style="margin:0">Saisie des dépenses</h2>
+        <button class="btn primary" id="btnAddTx">Ajouter une dépense</button>
+      </div>
+      <div class="row" style="gap:8px;margin-top:8px">
+        <label class="muted">Mois</label>
+        <input type="month" id="monthPicker"/>
+        <span class="chip">Dépenses du mois : <span id="spentMonth">0</span></span>
+        <span class="chip">Reste/Épargne : <span id="savingsMonth">0</span></span>
+      </div>
+      <div style="overflow:auto;margin-top:8px">
+        <table>
+          <thead><tr><th>Date</th><th>Catégorie</th><th>Sous-catégorie (Courses)</th><th>Montant</th><th>Moyen</th><th>Note</th><th>Actions</th></tr></thead>
+          <tbody id="txBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Dashboard -->
+    <section class="card" style="margin-top:12px">
+      <h2 style="margin:0 0 8px 0">Tableau de bord du mois</h2>
+      <div class="grid g-3">
+        <div class="stat"><div class="label">Salaire</div><div class="value" id="statSalary">0</div></div>
+        <div class="stat"><div class="label">Budgets fixes + provisions</div><div class="value" id="statFixedProv">0</div></div>
+        <div class="stat"><div class="label">Dépenses réelles</div><div class="value" id="statSpent">0</div></div>
+      </div>
+      <div style="overflow:auto;margin-top:8px">
+        <table>
+          <thead><tr><th>Catégorie</th><th>Budget</th><th>Dépensé</th><th>Écart</th></tr></thead>
+          <tbody id="catDeltaBody"></tbody>
+          <tfoot><tr><td class="right">Total</td><td id="tfBud">0</td><td id="tfSpent">0</td><td id="tfDelta">0</td></tr></tfoot>
+        </table>
+      </div>
+    </section>
+
+    <!-- Graphiques -->
+    <section class="card" style="margin-top:12px">
+      <h2 style="margin:0 0 8px 0">Graphiques</h2>
+      <div class="grid g-2">
+        <div>
+          <div class="muted">Dépenses par catégorie (mois sélectionné)</div>
+          <canvas id="barCat"></canvas>
+        </div>
+        <div>
+          <div class="muted">Tendance dépenses vs. salaire (12 mois)</div>
+          <canvas id="lineTrend"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Projection -->
+    <section class="card" style="margin-top:12px">
+      <h2 style="margin:0 0 8px 0">Projection annuelle</h2>
+      <div style="overflow:auto">
+        <table>
+          <thead><tr><th>Mois</th><th>Salaire</th><th>Dépenses réelles</th><th>Épargne</th><th>Épargne cumulée</th></tr></thead>
+          <tbody id="yearBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+<script>
+// ---------- Utils ----------
+const CURRENCY = new Intl.NumberFormat('fr-DZ', { style: 'currency', currency: 'DZD', maximumFractionDigits: 0 });
+const fmt = (n) => CURRENCY.format(Number(n||0));
+const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
+const monthKey = (ds) => { const d=new Date(ds); if(!ds||isNaN(d)) return ''; return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); };
+const thisMonth = () => { const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); };
+const monthsOfYear = (year) => Array.from({length:12}, (_,i)=> `${year}-${String(i+1).padStart(2,'0')}`);
+const STORAGE_KEY = 'dayne-budget-salaire-pwa-v3';
+
+// ---------- Simple charting (no external libs) ----------
+function drawBarChart(canvas, labels, values, maxVal){
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth * dpr;
+  const h = canvas.clientHeight * dpr;
+  canvas.width = w; canvas.height = h;
+  ctx.clearRect(0,0,w,h);
+  const pad = 30 * dpr;
+  const innerW = w - pad*2, innerH = h - pad*2;
+  // axes
+  ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 1 * dpr;
+  ctx.beginPath(); ctx.moveTo(pad, pad); ctx.lineTo(pad, h-pad); ctx.lineTo(w-pad, h-pad); ctx.stroke();
+  const n = values.length || 1;
+  const barW = innerW / n * 0.6;
+  const step = innerW / n;
+  const maxV = Math.max(1, maxVal || Math.max(...values, 1));
+  ctx.fillStyle = '#111827';
+  labels.forEach((lab,i)=>{
+    const x = pad + step*i + (step-barW)/2;
+    const bh = innerH * (values[i]/maxV);
+    const y = h - pad - bh;
+    ctx.fillRect(x, y, barW, bh);
+    // label
+    ctx.fillStyle = '#6b7280';
+    ctx.font = `${12*dpr}px system-ui`; ctx.textAlign='center';
+    ctx.fillText(lab.slice(0,10), x+barW/2, h - pad + 16*dpr);
+    ctx.fillStyle = '#111827';
+  });
+}
+function drawLineChart(canvas, labels, seriesA, seriesB){
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth * dpr;
+  const h = canvas.clientHeight * dpr;
+  canvas.width = w; canvas.height = h;
+  ctx.clearRect(0,0,w,h);
+  const pad = 30 * dpr;
+  const innerW = w - pad*2, innerH = h - pad*2;
+  const maxV = Math.max(...seriesA, ...seriesB, 1);
+  // grid
+  ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 1 * dpr;
+  for(let i=0;i<=4;i++){ const y = pad + (innerH*i/4); ctx.beginPath(); ctx.moveTo(pad,y); ctx.lineTo(w-pad,y); ctx.stroke(); }
+  // helper draw
+  function polyline(vals, color){
+    ctx.strokeStyle = color; ctx.lineWidth = 2 * dpr; ctx.beginPath();
+    vals.forEach((v,i)=>{
+      const x = pad + innerW*(i/(vals.length-1||1));
+      const y = h - pad - innerH*(v/Math.max(maxV,1));
+      if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+  }
+  polyline(seriesA, '#111827'); // spent
+  polyline(seriesB, '#065f46'); // salary
+  // x labels
+  ctx.fillStyle = '#6b7280'; ctx.font = `${12*dpr}px system-ui`; ctx.textAlign='center';
+  labels.forEach((lab,i)=>{
+    const x = pad + innerW*(i/(labels.length-1||1));
+    ctx.fillText(lab.slice(5), x, h - pad + 16*dpr);
+  });
+}
+
+// ---------- Notifications ----------
+async function ensureNotificationPermission(){
+  if(!('Notification' in window)) return false;
+  if(Notification.permission==='granted') return true;
+  if(Notification.permission==='denied') return false;
+  const perm = await Notification.requestPermission();
+  return perm==='granted';
+}
+function notifyLocal(title, body){ if(!('Notification' in window)) return; try{ new Notification(title, { body }); }catch(e){} }
+
+// ---------- WebAuthn helpers (demo) ----------
+async function registerPasskey(){
+  if(!('PublicKeyCredential' in window)) throw new Error('WebAuthn non supporté');
+  const challenge = crypto.getRandomValues(new Uint8Array(32));
+  const pubKey = {
+    challenge,
+    rp: { name: 'Budget Salaire', id: location.hostname },
+    user: { id: Uint8Array.from(String(Date.now()), c => c.charCodeAt(0)), name: 'dayne', displayName: 'Dayne' },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+    authenticatorSelection: { userVerification: 'preferred' },
+  };
+  const cred = await navigator.credentials.create({ publicKey: pubKey });
+  localStorage.setItem(STORAGE_KEY+'_passkey', '1');
+  return true;
+}
+async function authenticatePasskey(){
+  if(!('PublicKeyCredential' in window)) return false;
+  if(!localStorage.getItem(STORAGE_KEY+'_passkey')) return false;
+  const challenge = crypto.getRandomValues(new Uint8Array(32));
+  try{ await navigator.credentials.get({ publicKey: { challenge, userVerification:'preferred' } }); return true; }catch(e){ return false; }
+}
+
+// ---------- Data ----------
+const DEFAULT_DATA = {
+  lock: { pinHash: '', passkey: false, enabled: false },
+  salary: 267000,
+  includeProvisions: false,
+  categories: [
+    { id: 'loyer', name: 'Loyer', budget: 0, type: 'Fixe', active: true, alertPct: 100 },
+    { id: 'factures', name: 'Factures', budget: 0, type: 'Fixe', active: true, alertPct: 100 },
+    { id: 'courses', name: 'Courses (plafond global)', budget: 50000, type: 'Fixe', active: true, isCapOnly: true, alertPct: 100 },
+    { id: 'ecole', name: 'École privée Insaf', budget: 25000, type: 'Fixe', active: true, alertPct: 100 },
+    { id: 'famille', name: 'Budget femme & enfants', budget: 30000, type: 'Fixe', active: true, alertPct: 100 },
+    { id: 'mokh', name: 'Budget personnel (MOKH)', budget: 40000, type: 'Fixe', active: true, alertPct: 100 },
+  ],
+  subcategoriesCourses: ['Viandes / Poisson','Fruits & Légumes','Produits laitiers / Œufs','Épicerie sèche','Boissons','Hygiène & Ménage','Boulangerie'],
+  annualExpenses: [{ id: uid(), name: 'Assurance véhicule', amount: 15000 }, { id: uid(), name: 'Inscription scolaire', amount: 25000 }],
+  pots: [],
+  transactions: []
+};
+let state = load();
+let selectedMonth = thisMonth();
+
+function load(){ try{ const raw=localStorage.getItem(STORAGE_KEY); if(raw){ const o=JSON.parse(raw); return {...DEFAULT_DATA, ...o}; } }catch(e){} return JSON.parse(JSON.stringify(DEFAULT_DATA)); }
+function save(){ try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }catch(e){} }
+
+// ---------- Lock ----------
+const $ = (s)=>document.querySelector(s);
+function sha256(str){ const enc = new TextEncoder().encode(str); return crypto.subtle.digest('SHA-256', enc).then(buf => Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('')); }
+async function showLockIfNeeded(){ const lockDiv = $('#lock'); if(!state.lock.enabled){ lockDiv.classList.add('hidden'); return; } $('#pin').value=''; $('#pin2').value=''; $('#lockInfo').textContent='Entrez votre PIN ou Face ID.'; lockDiv.classList.remove('hidden'); }
+async function handleSetOrUnlockPin(){
+  const pin = $('#pin').value.trim();
+  const pin2 = $('#pin2').value.trim();
+  if(!state.lock.pinHash){
+    if(pin.length<4 || pin.length>8 || pin!==pin2) { alert('PIN invalide ou non confirmé'); return; }
+    state.lock.pinHash = await sha256(pin);
+    state.lock.enabled = true; save(); $('#lock').classList.add('hidden');
+  } else {
+    const hash = await sha256(pin);
+    if(hash===state.lock.pinHash){ $('#lock').classList.add('hidden'); return; }
+    if(state.lock.passkey){ const ok = await authenticatePasskey(); if(ok){ $('#lock').classList.add('hidden'); return; } }
+    alert('PIN/Face ID incorrect');
+  }
+}
+async function enablePasskey(){ try{ const ok=await registerPasskey(); if(ok){ state.lock.passkey=true; state.lock.enabled=true; save(); alert('Face ID activé (passkey)'); } }catch(e){ alert('Active sur un domaine HTTPS (GitHub Pages).'); } }
+function clearLock(){ if(confirm('Supprimer PIN & Face ID ?')){ state.lock = { pinHash:'', passkey:false, enabled:false }; save(); $('#lock').classList.add('hidden'); }}
+
+// ---------- Render ----------
+function render(){
+  if(state.lock.enabled){ $('#lock').classList.remove('hidden'); } else { $('#lock').classList.add('hidden'); }
+
+  $('#salary').value = state.salary;
+  $('#salaryHint').textContent = 'Actuellement : ' + fmt(state.salary);
+  $('#toggleProvisions').checked = !!state.includeProvisions;
+  const prov = state.includeProvisions ? Math.round((state.annualExpenses||[]).reduce((s,a)=>s+Number(a.amount||0),0)/12) : 0;
+  $('#provisionNow').textContent = fmt(prov);
+
+  // Categories
+  const catBody = $('#catBody'); catBody.innerHTML='';
+  state.categories.forEach(cat=>{
+    if(typeof cat.alertPct!=='number') cat.alertPct = 100;
+    const tr=document.createElement('tr');
+    tr.innerHTML = `
+      <td><input type="checkbox" ${cat.active?'checked':''} data-act="${cat.id}"/></td>
+      <td><input type="text" value="${cat.name}" data-name="${cat.id}"/></td>
+      <td><select data-type="${cat.id}"><option ${cat.type==='Fixe'?'selected':''}>Fixe</option><option ${cat.type==='Variable'?'selected':''}>Variable</option></select>${cat.isCapOnly?'<div class="muted">Plafond global pour les sous-catégories des courses.</div>':''}</td>
+      <td><input type="number" min="0" value="${cat.budget}" data-bud="${cat.id}"/></td>
+      <td><input type="number" min="10" max="200" value="${cat.alertPct}" data-alert="${cat.id}" /></td>
+      <td><button class="btn small danger" data-delcat="${cat.id}">Supprimer</button></td>
+    `;
+    catBody.appendChild(tr);
+  });
+  const activeBud = state.categories.filter(c=>c.active).reduce((s,c)=>s+Number(c.budget||0),0);
+  $('#sumBudgets').textContent = fmt(activeBud);
+  $('#sumProvisions').textContent = fmt(prov);
+  $('#sumFixedWithProv').textContent = fmt(activeBud+prov);
+
+  // Annuals
+  const alist = $('#annualList'); alist.innerHTML='';
+  (state.annualExpenses||[]).forEach(a=>{
+    const div=document.createElement('div'); div.className='card';
+    div.innerHTML = `<input type="text" value="${a.name}" data-aname="${a.id}"/><div class="row" style="margin-top:6px"><div style="flex:1"><label class="muted">Montant annuel</label><input type="number" min="0" value="${a.amount}" data-aamt="${a.id}"/></div><button class="btn small danger" data-delann="${a.id}">Supprimer</button></div>`;
+    alist.appendChild(div);
+  });
+
+  // Pots
+  const potWrap = $('#pots'); potWrap.innerHTML='';
+  (state.pots||[]).forEach(p=>{
+    const progress = Math.min(100, Math.floor(((p.saved||0)/(p.target||1))*100));
+    const div = document.createElement('div'); div.className = 'card';
+    div.innerHTML = `
+      <div class="row" style="justify-content:space-between">
+        <input type="text" value="${p.name}" data-pname="${p.id}" style="flex:1"/>
+        <button class="btn small danger" data-delpot="${p.id}">Supprimer</button>
+      </div>
+      <div class="grid g-2" style="margin-top:8px">
+        <div><label class="muted">Objectif</label><input type="number" min="0" value="${p.target||0}" data-ptarget="${p.id}"/></div>
+        <div><label class="muted">Échéance (optionnel)</label><input type="date" value="${p.deadline||''}" data-pdead="${p.id}"/></div>
+        <div><label class="muted">Contribution mensuelle</label><input type="number" min="0" value="${p.monthly||0}" data-pm="${p.id}"/></div>
+        <div><label class="muted">Déjà épargné</label><input type="number" min="0" value="${p.saved||0}" data-psaved="${p.id}"/></div>
+      </div>
+      <div class="muted" style="margin-top:6px">${fmt(p.saved||0)} / ${fmt(p.target||0)} • ${progress}%</div>
+      <div class="bar" style="margin-top:6px"><div class="fill" style="width:${progress}%;"></div></div>
+      <div class="row" style="margin-top:8px">
+        <input type="number" placeholder="Montant à ajouter" min="0" id="add_${p.id}" style="width:160px"/>
+        <button class="btn small" data-addpot="${p.id}">Ajouter à la cagnotte</button>
+      </div>
+    `;
+    potWrap.appendChild(div);
+  });
+
+  // Month/transactions
+  $('#monthPicker').value = selectedMonth;
+  const txMonth = (state.transactions||[]).filter(t=>monthKey(t.date)===selectedMonth);
+  const spent = txMonth.reduce((s,t)=>s+Number(t.amount||0),0);
+  const savings = state.salary - spent;
+  $('#spentMonth').textContent = fmt(spent);
+  $('#savingsMonth').textContent = fmt(savings);
+
+  const txBody = $('#txBody'); txBody.innerHTML='';
+  (state.transactions||[]).slice().sort((a,b)=> (b.date||'').localeCompare(a.date||'')).forEach(t=>{
+    const tr = document.createElement('tr');
+    const catOptions = state.categories.map(c=>`<option value="${c.id}" ${t.categoryId===c.id?'selected':''}>${c.name}</option>`).join('');
+    const scOptions = ['<option value="">—</option>'].concat((state.subcategoriesCourses||[]).map(s=>`<option ${t.subcategory===s?'selected':''}>${s}</option>`)).join('');
+    tr.innerHTML = `
+      <td><input type="date" value="${t.date||''}" data-td="${t.id}"/></td>
+      <td><select data-tc="${t.id}">${catOptions}</select></td>
+      <td><select data-ts="${t.id}">${scOptions}</select></td>
+      <td><input type="number" min="0" value="${t.amount||0}" data-ta="${t.id}" style="width:120px"/></td>
+      <td><input type="text" value="${t.method||''}" data-tm="${t.id}" style="width:140px"/></td>
+      <td><input type="text" value="${t.note||''}" data-tn="${t.id}" style="width:220px"/></td>
+      <td><button class="btn small danger" data-del="${t.id}">Supprimer</button></td>
+    `;
+    txBody.appendChild(tr);
+  });
+
+  // Dashboard
+  $('#statSalary').textContent = fmt(state.salary);
+  $('#statFixedProv').textContent = fmt(activeBud+prov);
+  $('#statSpent').textContent = fmt(spent);
+
+  // Per-category deltas + alerts
+  const catSpentMap = {};
+  (state.transactions||[]).forEach(t=>{
+    if(monthKey(t.date)!==selectedMonth) return;
+    const k = t.categoryId || '';
+    catSpentMap[k] = (catSpentMap[k]||0) + Number(t.amount||0);
+  });
+  const catDeltaBody = $('#catDeltaBody'); catDeltaBody.innerHTML='';
+  let banners = [];
+  const catLabels = [];
+  const catValues = [];
+  const catBudgets = [];
+  state.categories.forEach(c=>{
+    const spentC = catSpentMap[c.id]||0;
+    const bud = c.active?Number(c.budget||0):0;
+    const delta = bud - spentC;
+    const pct = bud>0? Math.round((spentC/bud)*100) : 0;
+    const warn = bud>0 && pct >= (c.alertPct||100);
+    if(warn){ banners.push(`⚠️ ${c.name} atteint ${pct}% du budget (${fmt(spentC)} / ${fmt(bud)})`); }
+    const tr=document.createElement('tr');
+    tr.innerHTML = `<td>${c.name}</td><td>${c.active?fmt(bud):'<span class="muted">—</span>'}</td><td>${fmt(spentC)}</td><td class="${delta>=0?'ok':'bad'}">${fmt(delta)}</td>`;
+    catDeltaBody.appendChild(tr);
+    // for charts
+    catLabels.push(c.name);
+    catValues.push(spentC);
+    catBudgets.push(bud);
+  });
+  $('#tfBud').textContent = fmt(activeBud);
+  $('#tfSpent').textContent = fmt(spent);
+  $('#tfDelta').textContent = fmt(activeBud - spent);
+
+  const banner = $('#alertBanner');
+  if(banners.length){ banner.innerHTML = banners.join('<br/>'); banner.style.display='block'; ensureNotificationPermission().then(ok=>{ if(ok) notifyLocal('Alerte budget', banners[0]); }); }
+  else { banner.style.display='none'; }
+
+  // Year projection table + chart data
+  const yearBody = $('#yearBody'); yearBody.innerHTML='';
+  const year = Number(selectedMonth.slice(0,4)) || new Date().getFullYear();
+  let cum=0;
+  const months = monthsOfYear(year);
+  const lineLabels = months;
+  const lineSpent = [];
+  const lineSalary = [];
+  months.forEach(m=>{
+    const tx = (state.transactions||[]).filter(t=>monthKey(t.date)===m);
+    const sp = tx.reduce((s,t)=>s+Number(t.amount||0),0);
+    const sv = state.salary - sp;
+    cum += sv;
+    const tr=document.createElement('tr');
+    tr.innerHTML = `<td>${m}</td><td>${fmt(state.salary)}</td><td>${fmt(sp)}</td><td class="${sv>=0?'ok':'bad'}">${fmt(sv)}</td><td><b>${fmt(cum)}</b></td>`;
+    yearBody.appendChild(tr);
+    lineSpent.push(sp);
+    lineSalary.push(state.salary);
+  });
+
+  // Draw charts
+  const barCanvas = document.getElementById('barCat');
+  const maxForBars = Math.max(...catValues, ...catBudgets, 1);
+  drawBarChart(barCanvas, catLabels, catValues, maxForBars);
+  const lineCanvas = document.getElementById('lineTrend');
+  drawLineChart(lineCanvas, lineLabels, lineSpent, lineSalary);
+}
+
+// ---------- Events ----------
+document.addEventListener('change', async (e)=>{
+  const t=e.target;
+  if(t.id==='salary'){ state.salary=Number(t.value||0); save(); render(); }
+  if(t.id==='toggleProvisions'){ state.includeProvisions=!!t.checked; save(); render(); }
+  if(t.id==='monthPicker'){ selectedMonth=t.value||thisMonth(); render(); }
+  if(t.dataset.act){ const c=state.categories.find(x=>x.id===t.dataset.act); if(c){ c.active=!!t.checked; save(); render(); }}
+  if(t.dataset.name){ const c=state.categories.find(x=>x.id===t.dataset.name); if(c){ c.name=t.value; save(); render(); }}
+  if(t.dataset.type){ const c=state.categories.find(x=>x.id===t.dataset.type); if(c){ c.type=t.value; save(); render(); }}
+  if(t.dataset.bud){ const c=state.categories.find(x=>x.id===t.dataset.bud); if(c){ c.budget=Number(t.value||0); save(); render(); }}
+  if(t.dataset.alert){ const c=state.categories.find(x=>x.id===t.dataset.alert); if(c){ c.alertPct=Math.min(200,Math.max(10,Number(t.value||100))); save(); render(); }}
+  if(t.dataset.aname){ const a=state.annualExpenses.find(x=>x.id===t.dataset.aname); if(a){ a.name=t.value; save(); render(); }}
+  if(t.dataset.aamt){ const a=state.annualExpenses.find(x=>x.id===t.dataset.aamt); if(a){ a.amount=Number(t.value||0); save(); render(); }}
+  if(t.dataset.pname){ const p=(state.pots||[]).find(x=>x.id===t.dataset.pname); if(p){ p.name=t.value; save(); render(); }}
+  if(t.dataset.ptarget){ const p=(state.pots||[]).find(x=>x.id===t.dataset.ptarget); if(p){ p.target=Number(t.value||0); save(); render(); }}
+  if(t.dataset.pdead){ const p=(state.pots||[]).find(x=>x.id===t.dataset.pdead); if(p){ p.deadline=t.value; save(); render(); }}
+  if(t.dataset.pm){ const p=(state.pots||[]).find(x=>x.id===t.dataset.pm); if(p){ p.monthly=Number(t.value||0); save(); render(); }}
+  if(t.dataset.psaved){ const p=(state.pots||[]).find(x=>x.id===t.dataset.psaved); if(p){ p.saved=Number(t.value||0); save(); render(); }}
+  if(t.dataset.td){ const x=(state.transactions||[]).find(x=>x.id===t.dataset.td); if(x){ x.date=t.value; save(); render(); }}
+  if(t.dataset.tc){ const x=(state.transactions||[]).find(x=>x.id===t.dataset.tc); if(x){ x.categoryId=t.value; save(); render(); }}
+  if(t.dataset.ts){ const x=(state.transactions||[]).find(x=>x.id===t.dataset.ts); if(x){ x.subcategory=t.value; save(); render(); }}
+  if(t.dataset.ta){ const x=(state.transactions||[]).find(x=>x.id===t.dataset.ta); if(x){ x.amount=Number(t.value||0); save(); render(); }}
+  if(t.dataset.tm){ const x=(state.transactions||[]).find(x=>x.id===t.dataset.tm); if(x){ x.method=t.value; save(); render(); }}
+  if(t.dataset.tn){ const x=(state.transactions||[]).find(x=>x.id===t.dataset.tn); if(x){ x.note=t.value; save(); render(); }}
+});
+document.addEventListener('click', async (e)=>{
+  const t=e.target;
+  if(t.id==='btnAddCategory'){ state.categories.push({ id: uid(), name:'Nouvelle catégorie', budget:0, type:'Fixe', active:true, alertPct:100 }); save(); render(); }
+  if(t.dataset.delcat){ const id=t.dataset.delcat; state.categories=state.categories.filter(c=>c.id!==id); (state.transactions||[]).forEach(x=>{ if(x.categoryId===id) x.categoryId=''; }); save(); render(); }
+  if(t.id==='btnAddAnnual'){ (state.annualExpenses||[]).push({ id:uid(), name:'Nouvelle dépense annuelle', amount:0 }); save(); render(); }
+  if(t.dataset.delann){ state.annualExpenses=(state.annualExpenses||[]).filter(a=>a.id!==t.dataset.delann); save(); render(); }
+  if(t.id==='btnAddTx'){ (state.transactions||[]).unshift({ id:uid(), date:new Date().toISOString().slice(0,10), categoryId:(state.categories[0]||{}).id||'', subcategory:'', amount:0, method:'', note:'' }); save(); render(); }
+  if(t.dataset.del){ state.transactions=(state.transactions||[]).filter(x=>x.id!==t.dataset.del); save(); render(); }
+  if(t.id==='btnExportJSON'){ const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='budget-salaire.json'; a.click(); URL.revokeObjectURL(url); }
+  if(t.id==='btnExportCSV'){ const year = Number((selectedMonth||thisMonth()).slice(0,4)); const months=monthsOfYear(year); const prov= state.includeProvisions ? Math.round((state.annualExpenses||[]).reduce((s,a)=>s+Number(a.amount||0),0)/12) : 0; const bfix= state.categories.filter(c=>c.active).reduce((s,c)=>s+Number(c.budget||0),0)+prov; const rows=[['Mois','Salaire','Provisions','Budgets fixes','Dépenses réelles','Écart (Budget - Réel)','Épargne/Reste']]; months.forEach(m=>{ const tx=(state.transactions||[]).filter(t=>monthKey(t.date)===m); const spent=tx.reduce((s,t)=>s+Number(t.amount||0),0); const ecart=bfix-spent; const reste=state.salary-spent; rows.push([m,state.salary,prov,bfix,spent,ecart,reste]); }); const csv=rows.map(r=>r.join(',')).join('\n'); const blob=new Blob([csv],{type:'text/csv'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=`resume-${year}.csv`; a.click(); URL.revokeObjectURL(url); }
+  if(t.id==='btnAddPot'){ (state.pots||[]).push({ id:uid(), name:'Nouvelle cagnotte', target:0, deadline:'', monthly:0, saved:0 }); save(); render(); }
+  if(t.dataset.delpot){ state.pots=(state.pots||[]).filter(p=>p.id!==t.dataset.delpot); save(); render(); }
+  if(t.dataset.addpot){ const inp = document.getElementById('add_'+t.dataset.addpot); const v = Number(inp.value||0); if(v>0){ const p=(state.pots||[]).find(x=>x.id===t.dataset.addpot); if(p){ p.saved = Number(p.saved||0) + v; save(); render(); } inp.value=''; }}
+  if(t.id==='btnReset'){ if(confirm('Réinitialiser toutes les données ?')){ state = JSON.parse(JSON.stringify(DEFAULT_DATA)); save(); render(); } }
+  if(t.id==='btnSetPin'){ handleSetOrUnlockPin(); }
+  if(t.id==='btnFace'){ enablePasskey(); }
+  if(t.id==='btnClearLock'){ clearLock(); }
+});
+document.getElementById('fileImport').addEventListener('change', (e)=>{
+  const f = e.target.files && e.target.files[0]; if(!f) return;
+  const reader = new FileReader();
+  reader.onload = (ev)=>{
+    try{ const obj = JSON.parse(String(ev.target.result||'')); state = {...DEFAULT_DATA, ...obj}; save(); render(); }
+    catch(err){ alert('Fichier invalide'); }
+  };
+  reader.readAsText(f);
+});
+
+// Init
+window.addEventListener('DOMContentLoaded', ()=>{
+  render();
+  if('serviceWorker' in navigator){ navigator.serviceWorker.register('service-worker.js'); }
+  if(state.lock.enabled){ document.getElementById('lock').classList.remove('hidden'); }
+  // Redraw charts on resize
+  window.addEventListener('resize', ()=>{ render(); });
+});
+</script>
+</body>
+</html>
